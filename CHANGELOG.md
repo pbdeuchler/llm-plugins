@@ -1,5 +1,24 @@
 # Changelog
 
+## [autoresearch] 0.4.0
+
+Multi-objective epsilon-Pareto optimization, three-tier signal gating, and deterministic evaluation tooling.
+
+**New:**
+
+- Skill `pareto-evaluation` - three-tier signal taxonomy (hard gates and metric `min`/`max` bounds, 1-4 active objectives with additive `epsilon` noise margins, optional blind rubric judge, and diagnostic monitors), dimensionality discipline, drift-free epsilon-Pareto dominance, and strategic frontier parent selection.
+- Deterministic stdlib CLI `autoresearch_eval.py` (`init`, `bench`, `record`, `checkout`, `status`) + test suite (`test_autoresearch_eval.py`) - handles process-group benchmark timeouts, log capture, gate validation, Pareto dominance, per-objective MAD confidence, `autoresearch.frontier.json` sync, and `refs/autoresearch/keep/<sha>` git ref anchoring so non-linear frontier commits survive `git gc`.
+
+**Changed:**
+
+- `autoresearch-create` and `experiment-runner` delegate evaluation, JSONL updates, and git state transitions to `autoresearch_eval.py`, keeping benchmark logs out of subagent context and supporting non-linear branching across Pareto frontier commits while remaining backwards-compatible with 1-objective sessions.
+- `confidence-scoring` supports negative and zero finite metric values (excluding crashed/gate-failed runs rather than `<= 0` values) and computes MAD confidence per objective.
+
+**Fixed:**
+
+- Fixed `experiment-runner` comparing against initial baseline rather than running best / current frontier, which previously allowed regressions above baseline to be committed as `keep`.
+- Replaced `git stash push` revert flow with temp-dir backup + `git reset --hard` + `git clean -fd`, fixing silent log loss when optional session files (`autoresearch.checks.sh`, `autoresearch.ideas.md`) were absent and preventing accidental `git stash pop` of unrelated user stashes.
+
 ## [autoresearch] 0.3.3, [blank-slate-review] 0.1.3, [one-shot] 0.5.1, [quick-plan] 0.1.3
 
 Remove model-specific pins and wording.

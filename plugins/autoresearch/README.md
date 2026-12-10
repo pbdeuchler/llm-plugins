@@ -1,6 +1,6 @@
 # autoresearch
 
-Autonomous experiment loop that optimizes any measurable target. Point it at a metric, and it will iteratively try ideas, benchmark them, keep improvements, discard regressions, and log everything -- indefinitely or until a time/iteration limit is reached.
+Autonomous single- or multi-objective experiment loop for any measurable target. Point it at one scalar metric or 2-3 competing objectives (plus hard guardrail bounds), and it iteratively tests hypotheses in isolated subagents, enforces correctness and metric gates, maintains a scalar best or drift-free epsilon-Pareto frontier, discards dominated/regressing runs, and logs institutional learnings (ASI) to `autoresearch.jsonl`.
 
 ## Usage
 
@@ -10,48 +10,50 @@ Autonomous experiment loop that optimizes any measurable target. Point it at a m
 
 - `duration-minutes` -- (Optional) Stop after this many minutes. Omit for no limit.
 
-New sessions prompt for an optimization target, benchmark command, metric name, direction (lower/higher is better), files in scope, and constraints. The plugin creates a branch, writes a benchmark script (`autoresearch.sh`), and begins looping.
+New sessions gather the optimization goal, classify signals into objectives (1D scalar or 2-4D Pareto frontier with `epsilon` noise margins) vs hard `--gate` bounds vs diagnostic monitors, create a branch, write `autoresearch.sh`, and begin looping.
 
-Resumed sessions (when `autoresearch.md` already exists) pick up where they left off.
+Resumed sessions (when `autoresearch.md` already exists) reconstruct state and the active frontier deterministically from `autoresearch.jsonl` and continue.
 
 ## How It Works
 
-The main thread acts as a strategy controller. Each experiment runs in an isolated `experiment-runner` subagent to keep the main context clean:
+The main thread acts as a lightweight strategy controller while delegating execution and math so context stays clean and evaluation stays exact:
 
-1. **Setup** -- Gather parameters, create branch, write session files, run baseline.
-2. **Loop** -- Decide hypothesis, dispatch subagent, parse result (`keep`/`discard`/`crash`/`checks_failed`), update strategy. Repeat.
-3. **Shutdown** -- Commit final state, print summary with best result and commit hash.
+1. **Setup** -- Classify signals, create branch, write `autoresearch.md` and `autoresearch.sh`, initialize config header via `autoresearch_eval.py init`, and run baseline.
+2. **Loop** -- Inspect compact status (`autoresearch_eval.py status`), choose a frontier parent commit and hypothesis, dispatch `experiment-runner`, parse the deterministic `result` block (`keep`/`discard`/`crash`/`checks_failed`), and adapt strategy.
+3. **Shutdown** -- Check out the recommended frontier commit, commit session files, and report the winning commit or full non-dominated Pareto frontier table.
 
-Kept experiments are committed with structured metadata. Discarded experiments are reverted from the working tree but preserved in the JSONL log with descriptions and learnings (ASI).
+All metric parsing, process-group timeouts, Tier 1 guardrail checks, additive epsilon-Pareto dominance, per-objective MAD confidence scoring, JSONL logging, temp-dir-safe reverts, and `refs/autoresearch/keep/<sha>` git ref anchoring run deterministically in `autoresearch_eval.py` (pure Python 3 stdlib).
 
 ## Session Files
 
 | File | Purpose |
 |------|---------|
-| `autoresearch.md` | Session context: objective, metrics, files in scope, constraints, history |
+| `autoresearch.md` | Session context: objective, signal tiers, files in scope, constraints, accumulated insights |
 | `autoresearch.sh` | Benchmark script outputting `METRIC name=value` lines |
-| `autoresearch.checks.sh` | (Optional) Correctness validation run after each benchmark |
-| `autoresearch.jsonl` | Canonical log of every experiment (survives reverts) |
-| `autoresearch.ideas.md` | Backlog of ideas to try |
-| `autoresearch.config.json` | (Optional) Runtime config: `maxIterations`, `maxDurationMinutes`, `workingDir` |
+| `autoresearch.checks.sh` | (Optional) Correctness validation run after successful benchmarks |
+| `autoresearch.jsonl` | Canonical append-only log of config segments and every experiment (survives reverts) |
+| `autoresearch.frontier.json` | Materialized view of current non-dominated Pareto frontier commits and objective vectors |
+| `autoresearch.ideas.md` | Backlog of hypotheses to explore |
+| `autoresearch.config.json` | (Optional) Runtime config: `maxIterations`, `maxDurationMinutes`, `benchmarkTimeoutSeconds`, `workingDir` |
 
 ## Components
 
 ### Command: `start`
 
-Entry point. Handles duration config, detects new vs resume, invokes the `autoresearch-create` skill.
+Entry point. Configures optional duration budget, detects new vs resume, and invokes `autoresearch-create`.
 
 ### Skill: `autoresearch-create`
 
-Orchestrates the full lifecycle: setup, loop control, subagent dispatch, strategy decisions, and graceful shutdown.
+Orchestrates setup, signal tiering, frontier parent selection, subagent dispatch, strategy adaptation, and shutdown. Bundles `scripts/autoresearch_eval.py` (and `test_autoresearch_eval.py`).
 
 ### Agent: `experiment-runner`
 
-Subagent that executes a single iteration. Reads files, implements changes, runs the benchmark, evaluates metrics, computes confidence, logs to JSONL, manages git state, and returns a structured result block.
+Isolated single-iteration executor. Aligns working tree to the chosen frontier parent commit, implements the hypothesis, runs `autoresearch_eval.py bench` and `record`, and returns the structured `result` block.
 
 ### Sub-Skills (internal)
 
-- **`confidence-scoring`** -- MAD-based statistical confidence to distinguish real improvements from noise.
-- **`experiment-git-ops`** -- Git commit/revert patterns with protected session files.
-- **`metric-extraction`** -- Parses `METRIC name=value` output lines, infers units, tracks primary vs secondary metrics.
-- **`session-persistence`** -- JSONL logging, segment tracking, session init/resume/recovery.
+- **`pareto-evaluation`** -- Three-tier signal taxonomy, dimensionality discipline (1-3 objectives), drift-free additive epsilon-dominance, and frontier parent selection.
+- **`confidence-scoring`** -- Per-objective MAD noise estimation and `epsilon` calibration.
+- **`experiment-git-ops`** -- Temp-dir-safe git reverts, structured `Result:` trailers, and `refs/autoresearch/keep/<sha>` commit anchoring.
+- **`metric-extraction`** -- `METRIC name=value` contract, unit inference, and benchmark stabilization.
+- **`session-persistence`** -- Backwards-compatible `autoresearch.jsonl` + `autoresearch.frontier.json` schemas, segments, and `status` recovery.

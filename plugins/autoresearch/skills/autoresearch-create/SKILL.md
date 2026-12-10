@@ -1,46 +1,56 @@
 ---
 name: autoresearch-create
-description: Set up and run an autonomous experiment loop for any optimization target. Gathers what to optimize, then starts the loop immediately. Use when asked to "run autoresearch", "optimize X in a loop", "set up autoresearch for X", or "start experiments".
+description: Set up and run an autonomous single- or multi-objective experiment loop for any measurable target. Gathers objectives and guardrails, initializes deterministic evaluation, and runs the loop immediately. Use when asked to "run autoresearch", "optimize X in a loop", "set up autoresearch for X", or "start experiments".
 ---
 
 # Autoresearch
 
-Autonomous experiment loop: try ideas, keep what works, discard what doesn't, never stop.
+Autonomous experiment loop: formulate hypotheses, run isolated experiments, enforce hard gates, keep improvements on a scalar best or Pareto frontier, discard regressions, and accumulate learnings.
 
-**Architecture:** The main thread is a lightweight loop controller. Each experiment iteration runs in an `experiment-runner` subagent to keep the main context clean and unbounded.
+**Architecture:**
+- **Main thread = Strategy controller.** Chooses parent frontier commits and hypotheses, dispatches subagents, tracks patterns across runs. Never edits target code or runs benchmarks directly.
+- **`experiment-runner` subagent = Isolated executor.** Implements one hypothesis, runs the benchmark harness, and records results.
+- **`scripts/autoresearch_eval.py` = Deterministic evaluator.** Handles `METRIC` parsing, timeouts, Tier 1 gates, drift-free epsilon-Pareto dominance, MAD confidence scoring, JSONL persistence, and safe git commits/reverts.
+
+Resolve `<eval_script>` once from this skill's base directory: `<skill_base_dir>/scripts/autoresearch_eval.py`. Always invoke it via `uv run --no-project "<eval_script>" ...` (falling back to `python3 "<eval_script>" ...` only if `uv` is not on `PATH`).
 
 ## Sub-Skills (Reference)
 
-These skills contain detailed protocols. The `experiment-runner` subagent follows them directly. The main thread references them only when needed for setup or recovery:
-
-- **`autoresearch:confidence-scoring`** — MAD-based confidence computation and interpretation.
-- **`autoresearch:experiment-git-ops`** — Git commit/revert patterns with protected files.
-- **`autoresearch:metric-extraction`** — METRIC line parsing, unit inference, tracking.
-- **`autoresearch:session-persistence`** — JSONL logging, session init/resume, segment tracking.
+- **`autoresearch:pareto-evaluation`** -- Three-tier signal taxonomy, dimensionality discipline, drift-free epsilon-dominance, frontier parent selection.
+- **`autoresearch:confidence-scoring`** -- Per-objective MAD noise estimation and `epsilon` calibration.
+- **`autoresearch:experiment-git-ops`** -- Temp-dir-safe reverts, `Result:` commit trailers, `refs/autoresearch/keep/<sha>` anchoring, parent `checkout`.
+- **`autoresearch:metric-extraction`** -- `METRIC name=value` contract, unit inference, stabilizing noisy benchmarks.
+- **`autoresearch:session-persistence`** -- `autoresearch.jsonl` + `autoresearch.frontier.json` schemas, segments, `status` recovery.
 
 ## Phase 1: Setup (Main Thread)
 
-Run once at session start. This is the only phase where the main thread does heavy file work.
+Run once for a new session (if `autoresearch.md` already exists, skip to **Resuming a Session**):
 
-1. **Gather parameters.** Ask (or infer): Goal, Command, Metric (+ direction), Files in scope, Constraints.
-2. **Branch.** `git checkout -b autoresearch/<goal>-<YYYY-MM-DD>`
-3. **Read source files.** Understand the workload deeply before writing anything.
-4. **Write `autoresearch.md`.** The heart of the session (see template below).
-5. **Write `autoresearch.sh`.** Benchmark script outputting `METRIC name=value` lines.
-6. **Write `autoresearch.checks.sh`** (only if constraints require correctness validation).
-7. **Commit** all autoresearch files.
-8. **Write config header** to `autoresearch.jsonl`:
-   ```json
-   {
-     "type": "config",
-     "name": "<session>",
-     "metricName": "<name>",
-     "metricUnit": "<unit>",
-     "bestDirection": "<lower|higher>"
-   }
+1. **Gather parameters and classify signals (do not collapse competing goals into guessed weights):**
+   - **Goal & workload**: What are we improving, what files are in scope, what is off-limits?
+   - **Tier 2 Objectives (1-3, max 4)**:
+     - *Single-objective (default)*: One clear scalar target (`latency_us`, `val_bpb`, `throughput_rps`).
+     - *Multi-objective Pareto*: 2-3 genuinely competing objectives where you want the tradeoff frontier rather than a single arbitrary weight (e.g., `latency_us` vs `peak_rss_mb`, or `val_bpb` vs `loc`). Set an `epsilon >= 0` noise/significance margin on each axis when multi-objective so jitter cannot inflate the frontier.
+   - **Tier 1 Hard Gates (`--gate` bounds + correctness)**:
+     - Any constraint where violations are unacceptable ("tests pass", "`peak_rss_mb <= 512`", "`loc <= 450`", "`p99_ms <= 50`"). Make "don't let X blow up" a `--gate` ceiling/floor rather than an extra Pareto axis; even on Pareto axes, add ceilings to block absurd degenerate corners (e.g., deleting features to drop `loc` at 20x worse latency).
+   - **Tier 3 Qualitative Judge (optional, rare)**:
+     - Only when an important property cannot be measured deterministically (e.g., prompt output quality, or guarding code clarity during complex refactors). Prefer a binary pass/fail check or at most 1 coarse rubric score (`1-10`, `epsilon >= 1.0`) scored by a blind `general-purpose` subagent -- never hardcode external SDKs or model names.
+2. **Create branch**: `git checkout -b autoresearch/<goal>-<YYYY-MM-DD>`
+3. **Read in-scope source files** to understand bottlenecks, invariants, and architecture before writing session files.
+4. **Write `autoresearch.md`** (template below).
+5. **Create `autoresearch.sh`** (and optional `autoresearch.checks.sh` if tests/lints/typechecks are gated) via a `general-purpose` subagent so setup chatter stays out of controller context. Make scripts `chmod +x` with `set -euo pipefail`. For fast noisy benchmarks (`< 5s`), run 3-7 reps inside `autoresearch.sh` and output the median.
+6. **Commit initial setup files** (`autoresearch.md`, `autoresearch.sh`, `autoresearch.checks.sh` if present).
+7. **Initialize JSONL config header**:
+   ```bash
+   uv run --no-project "<eval_script>" init \
+     --working-dir "<working_dir>" \
+     --name "<session_name>" \
+     --objective "<name>:<lower|higher>:<unit>:<epsilon>" \
+     [--objective "<name2>:<lower|higher>:<unit2>:<epsilon2>"] \
+     [--gate "<metric>:max=<val>"]
    ```
-9. **Record start timestamp**: `date +%s` — store for duration limit checks.
-10. **Run baseline** via the first subagent dispatch (see Phase 2). The baseline description should be "Baseline measurement".
+8. **Record start timestamp**: `date +%s` (for `maxDurationMinutes` checks).
+9. **Run Baseline (Run #1)** by dispatching `experiment-runner` with hypothesis `"Baseline measurement -- do not modify source files; run bench and record baseline."`
 
 ### `autoresearch.md` Template
 
@@ -49,220 +59,152 @@ Run once at session start. This is the only phase where the main thread does hea
 
 ## Objective
 
-<Specific description of what we're optimizing and the workload.>
+<Specific description of workload and optimization goal.>
 
-## Metrics
+## Signal Design
 
-- **Primary**: <name> (<unit>, lower/higher is better) — the optimization target
-- **Secondary**: <name>, <name>, ... — independent tradeoff monitors
+- **Objectives**:
+  - `<name>` (`<unit>`, `<lower|higher>` is better, `epsilon=<eps>`) -- <lead target>
+  - `<name2>` (`<unit2>`, `<lower|higher>` is better, `epsilon=<eps2>`) -- <competing tradeoff, if Pareto>
+- **Hard Gates**:
+  - `autoresearch.checks.sh`: <tests / invariants, if applicable>
+  - Metric bounds: `<metric> <= <max>`, ...
+- **Diagnostic Monitors**: `<phase1_us>`, `<phase2_us>`, ...
 
 ## How to Run
 
-`./autoresearch.sh` — outputs `METRIC name=number` lines.
+`./autoresearch.sh` -- emits `METRIC <name>=<number>` lines (invoked via `autoresearch_eval.py bench`).
 
 ## Files in Scope
 
-<Every file the agent may modify, with a brief note on what it does.>
+<Every file the runner may modify, with brief notes.>
 
 ## Off Limits
 
-<What must NOT be touched.>
+<Files, harnesses, and configs that must NOT be modified.>
 
 ## Constraints
 
-<Hard rules: tests must pass, no new deps, etc.>
+<Hard engineering rules: tests pass, no new deps, API compatibility, etc.>
 
 ## What's Been Tried
 
-<Update as experiments accumulate — key wins, dead ends, architectural insights.>
+<Updated every 5 runs -- proven wins, dead ends, frontier shape, architectural insights.>
 ```
 
-### `autoresearch.sh`
-
-Use a generic subagent to create this in order to prevent polluting the main context.
-
-Bash script (`set -euo pipefail`) that pre-checks fast, runs the benchmark, and outputs structured `METRIC name=value` lines. For fast noisy benchmarks (<5s), run multiple times and report median.
-
-### `autoresearch.config.json` (optional)
+### `autoresearch.config.json` (Optional)
 
 ```json
 {
   "workingDir": "/path/to/project",
   "maxIterations": 50,
-  "maxDurationMinutes": 120
+  "maxDurationMinutes": 120,
+  "benchmarkTimeoutSeconds": 300
 }
 ```
 
 ## Phase 2: Loop (Main Thread as Controller)
 
-The main thread is a **strategy controller**. It decides what to try, dispatches a subagent to execute it, and processes the result. The main thread NEVER modifies source files or runs benchmarks directly.
-
-**CONTINUE LOOPING UNTIL EITHER USER INTERRUPT OR TIME/ITERATION LIMIT.** Never ask "should I continue?"
-
-### Loop Iteration
-
-```
-┌─────────────────────────────────────────────┐
-│  MAIN THREAD (controller)                   │
-│                                             │
-│  1. Check stop conditions                   │
-│  2. Read recent state (JSONL tail + ideas)  │
-│  3. Decide hypothesis for next experiment   │
-│  4. Dispatch experiment-runner subagent      │
-│  5. Parse result block from subagent        │
-│  6. Update strategy based on result         │
-│  7. Every 5 runs: update autoresearch.md    │
-│  8. Go to 1                                 │
-└─────────────────────────────────────────────┘
-         │
-         ▼  (dispatch)
-┌─────────────────────────────────────────────┐
-│  SUBAGENT: experiment-runner                │
-│                                             │
-│  - Reads files, implements changes          │
-│  - Runs benchmark + checks                  │
-│  - Evaluates metrics, computes confidence   │
-│  - Logs to JSONL                            │
-│  - Commits or reverts git state             │
-│  - Returns structured result block          │
-└─────────────────────────────────────────────┘
-```
+**CONTINUE LOOPING AUTONOMOUSLY UNTIL USER INTERRUPT OR CONFIGURED TIME/ITERATION LIMIT.** Never pause to ask "should I continue?".
 
 ### Step 1: Check Stop Conditions
 
-Before each iteration:
+- If `maxIterations` is configured and reached -> go to **Phase 3: Graceful Shutdown**.
+- Check `date +%s` against session start timestamp; if `maxDurationMinutes` is exceeded -> go to **Phase 3: Graceful Shutdown**.
 
-- If `maxIterations` is set and reached → graceful shutdown.
-- Run `date +%s`, compare to start timestamp. If `maxDurationMinutes` exceeded → graceful shutdown.
+### Step 2: Inspect Compact State
 
-### Step 2: Read Recent State
+Run `status` (do NOT read all of `autoresearch.jsonl` into context):
 
-Read the **last 10 lines** of `autoresearch.jsonl` to understand recent results. Also check `autoresearch.ideas.md` for queued ideas. This is lightweight — do NOT re-read the entire file each iteration.
+```bash
+uv run --no-project "<eval_script>" status --working-dir "<working_dir>" --tail 6
+```
 
-### Step 3: Decide Hypothesis
+Also glance at `autoresearch.ideas.md` if present.
 
-Based on accumulated results, decide what to try next. This is where the main thread's strategic value lives:
+### Step 3: Select Parent Commit and Next Hypothesis
 
-- **After a `keep`:** Build on the improvement. What's the next bottleneck?
-- **After a `discard`:** Try a structurally different approach. Don't thrash on the same idea.
-- **After a `crash`:** Fix if trivial, otherwise skip and try something else.
-- **After 3+ consecutive discards:** Step back. Re-read source files. Think about what the CPU/runtime is actually doing.
-- **Confidence < 1.0×:** Recent "improvements" may be noise. Try larger, more impactful changes.
-- **Ideas backlog:** Pull from `autoresearch.ideas.md` when you need fresh directions.
+1. **Choose `parent_commit` from the active frontier:**
+   - *Single-objective*: `parent_commit` is always the sole frontier commit (current `HEAD`).
+   - *Multi-objective Pareto*: Choose deliberately:
+     - **Lead push**: Start from the frontier commit best on `objectives[0]`.
+     - **Weak-axis / knee push**: If a frontier commit excels on speed but lags on memory or `loc`, branch from it to tighten the lagging axis.
+     - **Synthesis (crossover)**: If commit `A` found an algorithmic win and commit `B` found an orthogonal memory/clarity win, branch from `A` and tell the runner to inspect `git show <B>` to combine both into a dominating solution.
+2. **Formulate a concrete, falsifiable hypothesis:**
+   - **After `keep`**: Compound the win or attack the next phase bottleneck revealed by diagnostic metrics.
+   - **After `discard`**: Switch mechanism -- do not micro-tweak a rejected idea repeatedly.
+   - **After `checks_failed` (gate violation)**: Keep the core speedup idea only if you see a clean way to satisfy the violated correctness check or metric bound; otherwise pivot.
+   - **After 3+ consecutive non-keeps**: Step back. Read key hot-path files or profiling diagnostics, reason from first principles about algorithmic/data-layout costs, or switch to another under-explored frontier commit.
+   - **Confidence `< 1.0x`**: Observed delta is inside `MAD` jitter -- either strengthen benchmark averaging or pursue higher-impact structural changes.
 
 ### Step 4: Dispatch Subagent
 
-Spawn `autoresearch:experiment-runner` with a prompt containing all context needed for one iteration:
+Dispatch `autoresearch:experiment-runner` (if unavailable in the current harness, dispatch `general-purpose` and include the `experiment-runner` workflow):
 
+```
 <invoke name="Agent">
 <parameter name="subagent_type">autoresearch:experiment-runner</parameter>
-<parameter name="description">Run #N: brief hypothesis</parameter>
+<parameter name="description">Run #{N}: {short hypothesis}</parameter>
 <parameter name="prompt">
 ## Experiment Context
 
 - **Run number**: {N}
 - **Working directory**: {working_dir}
-- **Primary metric**: {metric_name} ({unit}, {direction} is better)
-- **Baseline**: {baseline_value}
-- **Best so far**: {best_value} (run #{best_run})
-- **Current segment**: {segment}
+- **Evaluator script**: {eval_script}
+- **Parent commit**: {parent_commit}
+- **Benchmark timeout (s)**: {timeout_seconds}
+- **Objectives & gates**: {one-line summary from status}
 
 ## Hypothesis
 
-{What to try and why — be specific about which files to change and what changes to make.}
+{Specific change to implement and why. For Run #1 baseline, instruct: make NO source edits, just run bench and record.}
 
 ## Files in Scope
 
-{Copy from autoresearch.md — every file the agent may modify.}
+{From autoresearch.md}
 
 ## Off Limits
 
-{Copy from autoresearch.md.}
+{From autoresearch.md}
 
 ## Constraints
 
-{Copy from autoresearch.md.}
+{From autoresearch.md}
 
-## Recent History (last 5 runs)
+## Frontier & Recent History
 
-{Formatted summary: run#, status, metric, description, asi — from JSONL tail.}
+{Compact frontier + last 5 runs from `autoresearch_eval.py status`}
 </parameter>
 </invoke>
-
-**Keep the prompt concise.** The subagent doesn't need the full session history — just enough to execute one iteration well.
-
-### Step 5: Parse Result
-
-The subagent ends with a `result` block:
-
-```
-status: keep|discard|crash|checks_failed
-metric: <value>
-confidence: <score_or_null>
-commit: <hash_or_empty>
-description: <what was tried>
-asi: <what was learned>
-secondary: key1=val1 key2=val2
 ```
 
-Parse these fields to update your running state.
+### Step 5: Parse Result & Report
 
-### Step 6: Update Strategy
-
-Print a one-line summary to the user:
+Parse the runner's final `result` block (`status`, `metric`, `objectives`, `confidence`, `frontier_size`, `commit`, `parent`, `reason`, `description`, `asi`, `secondary`) and print a one-line update:
 
 ```
-Run #5: keep | total_µs: 14,600 (-3.8%) | confidence: 2.3× | "Inline hot loop"
+Run #5: keep | total_us=14600 (-3.9%) peak_rss_mb=42.1 | frontier: 2 | conf: 2.3x | "Arena-allocate AST nodes"
 ```
 
-Adjust your internal strategy:
+Capture deferred ideas in `autoresearch.ideas.md`.
 
-- Track consecutive discards/crashes.
-- Note patterns in ASI across runs.
-- Add deferred ideas to `autoresearch.ideas.md`.
+### Step 6: Periodic Maintenance (Every 5 Runs)
 
-### Step 7: Periodic Maintenance
-
-Every **5 runs**, update `autoresearch.md`:
-
-- Refresh "What's Been Tried" with key wins, dead ends, and architectural insights.
-- Commit the updated file.
-
-This ensures a fresh agent (or context recovery) has current state.
+Every 5 iterations, update `autoresearch.md` ("What's Been Tried": key wins, dead ends from ASI, current frontier tradeoffs) so context compaction or future resumes retain institutional memory.
 
 ## Phase 3: Graceful Shutdown (Main Thread)
 
-When a stop condition is reached:
-
-1. **Wait for current subagent** to finish — don't abandon a running experiment.
-2. **Update `autoresearch.md`** with final state, total iterations, best result, promising unexplored ideas.
-3. **Commit** all autoresearch files.
-4. **Print summary:**
-   - Iterations completed
-   - Best result (metric value + description + commit hash)
-   - Elapsed time
-   - Reason for stopping
+1. Wait for any in-flight subagent to complete.
+2. Run `autoresearch_eval.py status` to inspect the final frontier.
+3. In multi-objective mode with `> 1` frontier commits, check out the recommended default commit (best lead objective or best balanced knee point) via `autoresearch_eval.py checkout --commit <sha>` so `HEAD` lands on the strongest candidate while all other frontier commits remain anchored in `refs/autoresearch/keep/<sha>` and listed in `autoresearch.frontier.json`.
+4. Update `autoresearch.md` with final summary, frontier table, and promising unexplored ideas, then commit all `autoresearch.*` session files.
+5. Print final report: total runs, elapsed time, stop reason, and either the winning commit (1-objective) or the full Pareto frontier table with commit hashes and objective vectors so the user can pick their preferred tradeoff.
 
 ## Resuming a Session
 
-When `autoresearch.md` exists (resume scenario):
+When `autoresearch.md` already exists:
 
-1. Read `autoresearch.md` for session context.
-2. Read `autoresearch.jsonl` to reconstruct state (see `session-persistence` skill):
-   - Find current segment, baseline, best kept, run count.
-3. Read `autoresearch.ideas.md` for queued ideas.
-4. Check git log for recent commits.
-5. Record new start timestamp for duration tracking.
-6. **Resume looping** from Phase 2.
-
-## Strategy Guidelines
-
-- **Primary metric is king.** Improved → keep. Worse/equal → discard. Secondary metrics are informational.
-- **Simpler is better.** Removing code for equal perf = keep. Ugly complexity for tiny gain = probably discard.
-- **Don't thrash.** Same idea failing repeatedly → try something structurally different.
-- **Think longer when stuck.** Re-read source files, study profiling data, reason about what the workload actually does. The best ideas come from deep understanding, not random variation.
-- **Annotate heavily.** The main thread accumulates ASI across runs — this is your institutional memory. Use it to avoid repeating dead ends.
-
-## User Messages During Experiments
-
-If the user sends a message while a subagent is running, wait for the subagent to finish, then incorporate their feedback into the next hypothesis.
+1. Read `autoresearch.md`, `autoresearch.ideas.md` (if present), and `autoresearch.config.json` (if present).
+2. Run `uv run --no-project "<eval_script>" status --working-dir "<working_dir>" --tail 10` to reconstruct segment state, active frontier, MAD noise floors, and next run number.
+3. Record a fresh `date +%s` start timestamp for any configured `maxDurationMinutes` budget.
+4. Resume directly at **Phase 2**.

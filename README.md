@@ -6,7 +6,7 @@ Claude Code plugins for design, implementation, and development workflows. Large
 
 ### autoresearch
 
-Autonomous experiment loop that optimizes any measurable target. Point it at a metric and it iteratively tries ideas, benchmarks them, keeps improvements, and discards regressions -- logging everything to a structured JSONL file. Runs indefinitely or until a time/iteration limit. Each experiment executes in an isolated subagent to keep the main context clean.
+Autonomous single- or multi-objective experiment loop for any measurable target. Supports scalar running-best optimization as well as multi-objective epsilon-Pareto frontiers with hard metric guardrails (`min`/`max` bounds). Each experiment runs in an isolated subagent to keep controller context clean, while a deterministic stdlib evaluator (`autoresearch_eval.py`) handles benchmark timeouts, gate checks, drift-free Pareto dominance, per-objective MAD confidence scoring, JSONL persistence, and safe git state transitions.
 
 ```
 /autoresearch:start [duration-minutes]

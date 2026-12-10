@@ -1,97 +1,65 @@
 ---
 name: session-persistence
-description: Manage autoresearch.jsonl logging, session initialization, segment tracking, and session recovery. Use when starting, resuming, or recording experiments.
+description: Use when initializing, recording, inspecting, or recovering autoresearch session state in autoresearch.jsonl and autoresearch.frontier.json.
 user-invocable: false
 ---
 
 # Session Persistence
 
-All experiment data is persisted to `autoresearch.jsonl` in JSONL format (one JSON object per line). This file survives across discards, crashes, and context resets — it is the canonical record of everything tried.
+`autoresearch.jsonl` is the single canonical source of truth for an autoresearch session. It is append-only and survives reverts, crashes, non-linear Pareto frontier jumps, and context resets. `autoresearch.frontier.json` is a deterministic materialized view of the current segment's Pareto frontier, kept in sync by `autoresearch_eval.py`.
 
-## JSONL Record Types
+## JSONL Record Schema
 
 ### Config Header
 
-Written once at session init (and again on re-initialization when the optimization target changes):
+Appended by `autoresearch_eval.py init` at session start (and whenever objectives or gates are re-initialized into a new segment):
 
 ```json
-{"type":"config","name":"<session name>","metricName":"<primary metric>","metricUnit":"<unit>","bestDirection":"<lower|higher>"}
+{"type":"config","name":"parser-opt","metricName":"total_us","metricUnit":"us","bestDirection":"lower","objectives":[{"name":"total_us","unit":"us","direction":"lower","epsilon":25.0},{"name":"peak_rss_mb","unit":"mb","direction":"lower","epsilon":2.0}],"gates":[{"metric":"loc","max":400.0}]}
 ```
 
-| Field | Type | Description |
-|-------|------|-------------|
-| `type` | `"config"` | Distinguishes from experiment records |
-| `name` | string | Human-readable session name |
-| `metricName` | string | Primary metric name (must match METRIC output) |
-| `metricUnit` | string | Display unit (inferred or explicit) |
-| `bestDirection` | `"lower"` or `"higher"` | Optimization direction |
+- `objectives`: Ordered array of `{name, unit, direction, epsilon}` (`objectives[0]` is the lead objective).
+- `gates` (optional): Array of `{metric, min?, max?}` hard bounds.
+- `metricName`, `metricUnit`, `bestDirection`: Automatically mirrored from `objectives[0]` for backward compatibility with single-objective tooling; legacy config headers lacking `objectives` are parsed seamlessly as 1-objective sessions.
 
 ### Experiment Record
 
-Written after every experiment (keep, discard, crash, or checks_failed):
+Appended by `autoresearch_eval.py record` after every iteration:
 
 ```json
-{"run":5,"commit":"a1b2c3d","metric":14600,"metrics":{"compile_µs":4100},"status":"keep","description":"Inline hot loop","timestamp":1699564800000,"segment":0,"confidence":2.3,"asi":{"hypothesis":"inlining reduces call overhead"}}
+{"run":5,"commit":"a1b2c3d","parent":"9f8e7d6","metric":14600.0,"metrics":{"total_us":14600.0,"peak_rss_mb":42.1,"compile_us":4100.0,"loc":312.0},"status":"keep","description":"Arena-allocate AST nodes","timestamp":1700000000000,"segment":0,"confidence":2.3,"confidences":{"total_us":2.3,"peak_rss_mb":3.1},"asi":{"summary":"Arena cut allocator traffic by 60% and saved 14 MB RSS"}}
 ```
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `run` | number | Sequential experiment number (1-indexed) |
-| `commit` | string | Git short hash (7 chars) for `keep`; empty string for others |
-| `metric` | number | Primary metric value (0 for crashes) |
-| `metrics` | object | Secondary metric name→value pairs |
+| `run` | number | Monotonic 1-indexed run counter across the entire JSONL file |
+| `commit` | string | 7-char git SHA on `keep`; `""` on `discard`, `crash`, or `checks_failed` |
+| `parent` | string | 7-char git SHA of `HEAD` before the run (records exact Pareto branch lineage) |
+| `metric` | number or null | Lead objective value (`null` if missing/non-finite on `crash`) |
+| `metrics` | object | All finite `METRIC` values emitted (objectives + diagnostic monitors) |
 | `status` | string | `"keep"`, `"discard"`, `"crash"`, or `"checks_failed"` |
-| `description` | string | What was tried this run |
-| `timestamp` | number | Milliseconds since epoch (`date +%s000` in bash) |
-| `segment` | number | Current segment index (0-indexed) |
-| `confidence` | number or null | Confidence score (null if < 3 runs) |
-| `asi` | object or null | Agent-supplied intelligence (free-form key-value) |
+| `description` | string | Concise one-line description of what was tried |
+| `timestamp` | number | Epoch milliseconds |
+| `segment` | number | 0-indexed segment counter (increments on each new config header) |
+| `confidence` | number or null | Lead objective MAD confidence (`null` until 3+ valid runs) |
+| `confidences` | object | Per-objective MAD confidence scores |
+| `asi` | object or null | Agent-supplied intelligence: structured learnings that survive code reverts |
 
 ## Segments
 
-A **segment** groups experiments under a single baseline and config. Segments increment when `init_experiment` is called again (e.g., when the optimization target changes mid-session).
+Each `"type": "config"` header starts a new **segment**. Baseline values, MAD noise floors, and the Pareto frontier are scoped to the active segment so mid-session objective or gate changes never mix incompatible measurements.
 
-- Segment 0: experiments from initial setup
-- Segment 1+: experiments after re-initialization
+## Deterministic Recovery (`status`)
 
-Confidence scoring and baseline comparisons only consider experiments within the current segment.
+To resume or inspect a session without reading the entire JSONL file into context, run:
 
-## Session Recovery
-
-When resuming (context reset, crash, or explicit resume):
-
-1. **Read `autoresearch.jsonl`** line by line.
-2. **Parse config headers**: Each `"type":"config"` line starts a new segment. Extract `metricName`, `metricUnit`, `bestDirection`.
-3. **Parse experiment records**: Reconstruct the results list with all fields. Track which segment each belongs to.
-4. **Rebuild secondary metrics**: Collect all unique keys from `metrics` objects across the current segment.
-5. **Find baseline**: First experiment record in the current segment.
-6. **Find best kept**: Best `keep`-status metric in the current segment (respecting direction).
-7. **Compute run count**: Total experiment records (to set the next `run` number).
-8. **Resume looping** from where the session left off.
-
-Also read `autoresearch.md` and `autoresearch.ideas.md` for context on what was tried and what ideas remain.
-
-## Writing Records
-
-When logging an experiment:
-
-1. Compute all fields (including confidence via the confidence-scoring skill).
-2. Serialize as a single JSON line (no pretty-printing, no trailing newline between records).
-3. **Append** to `autoresearch.jsonl` — never overwrite the file.
-4. The JSONL file is the only record that survives discarded/crashed experiments. Every run must be logged before any git revert happens.
-
-## Reporting
-
-After logging, print a one-line summary:
-
-```
-Run #5: keep | total_µs: 14,600 (-3.8%) | confidence: 2.3× | "Inline hot loop"
+```bash
+uv run --no-project "<eval_script>" status --working-dir "<working_dir>" --tail 6
 ```
 
-Components:
-- Run number and status
-- Primary metric with delta % vs baseline
-- Confidence score (if available)
-- Description (truncated if long)
-
-After every 5 runs or on shutdown, print an expanded summary showing all runs in the current segment with their status, metrics, and descriptions.
+`status` replays `autoresearch.jsonl`, rebuilds `autoresearch.frontier.json`, and prints a compact summary containing:
+- Active segment, mode (`single-objective` or `pareto`), run count, consecutive non-keeps, and current `HEAD`
+- Baseline -> best values, `%` deltas, `MAD`, and `confidence` for every objective
+- Configured hard `--gate` bounds
+- Every non-dominated commit on the Pareto frontier (marking which commit is currently `HEAD`)
+- The last `N` runs with status, metric, description, and ASI summary

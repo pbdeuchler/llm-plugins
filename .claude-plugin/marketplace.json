@@ -50,8 +50,8 @@
     },
     {
       "name": "autoresearch",
-      "description": "Autonomous experiment loop for optimizing any measurable target",
-      "version": "0.3.3",
+      "description": "Autonomous single- or multi-objective experiment loop with Pareto frontier and guardrail evaluation",
+      "version": "0.4.0",
       "source": "./plugins/autoresearch",
       "author": {
         "name": "PBD",

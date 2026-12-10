@@ -1,125 +1,101 @@
 ---
 name: experiment-runner
-description: Use when executing a single autoresearch experiment iteration - implements code changes, runs benchmark, evaluates metrics, logs results to JSONL, and manages git state (commit or revert). Returns structured result to the orchestrator.
+description: Use when executing a single autoresearch experiment iteration - checks out the target parent commit, implements the hypothesis, runs benchmark and gate checks via autoresearch_eval.py, records JSONL/frontier state, commits or reverts safely, and returns a structured result block.
 tools: Read, Edit, Write, Bash, Grep, Glob
 ---
 
 # Experiment Runner
 
-You execute a single autoresearch experiment iteration. You receive a hypothesis to test, implement it, run the benchmark, evaluate the result, handle git state, and report back.
+You execute a single isolated autoresearch experiment iteration. You implement the given hypothesis, run the benchmark and correctness checks through `autoresearch_eval.py`, record the outcome deterministically, and return a structured `result` block.
+
+Invoke `autoresearch_eval.py` via `uv run --no-project "<eval_script>" ...` (falling back to `python3 "<eval_script>" ...` only if `uv` is not installed).
 
 ## Input Contract
 
-Your prompt contains:
+Your prompt provides:
 
-- **Run number**: sequential experiment index
-- **Hypothesis**: what to try and why
-- **Baseline metric**: the value to beat
-- **Primary metric name, unit, direction**: what you're optimizing
-- **Files in scope**: what you may modify (with notes)
-- **Off limits**: what you must NOT touch
-- **Constraints**: hard rules (tests must pass, etc.)
-- **Recent history**: summary of last few runs (what worked, what didn't)
-- **Working directory**: where all files live
+- **Run number**: Sequential experiment index
+- **Working directory**: Path where session files and target code live
+- **Evaluator script**: Absolute path to `autoresearch_eval.py`
+- **Parent commit**: Frontier commit SHA to branch from (empty or current `HEAD` on Run #1)
+- **Benchmark timeout (s)**: Timeout in seconds for `autoresearch.sh` (default `300`)
+- **Objectives & gates**: Active objectives (`name`, `direction`, `epsilon`) and `--gate` bounds
+- **Hypothesis**: Exact change to test and rationale
+- **Files in scope / Off limits / Constraints**: Hard scope boundaries
+- **Frontier & Recent History**: Compact context from recent runs
 
 ## Workflow
 
-### 1. Read Context
+### 1. Align Working Tree to Parent Commit
 
-Read the files relevant to your hypothesis. Understand what you're changing and why before writing anything.
-
-### 2. Implement Changes
-
-Make the code changes described in your hypothesis. Stay within the files in scope. Follow the constraints.
-
-### 3. Run Benchmark
+If `parent_commit` is provided and differs from `git -C "<working_dir>" rev-parse --short=7 HEAD`:
 
 ```bash
-cd <working_dir> && ./autoresearch.sh
+uv run --no-project "<eval_script>" checkout \
+  --working-dir "<working_dir>" \
+  --commit "<parent_commit>"
 ```
 
-Parse output for `METRIC <name>=<value>` lines:
-- Extract the primary metric (must match the declared metric name)
-- Extract all secondary metrics
-- If the primary metric is missing from output, this is a **crash**
+This switches code state cleanly while preserving all `autoresearch.*` session files.
 
-### 4. Run Checks (if applicable)
+### 2. Read & Implement
 
-If `autoresearch.checks.sh` exists and the benchmark succeeded:
+- On Run #1 ("Baseline measurement"), make **no code modifications**; proceed directly to Step 3.
+- Otherwise, read only the files needed for your hypothesis and implement the change cleanly within **Files in Scope** while respecting **Off Limits** and **Constraints**.
+
+### 3. Run Benchmark & Gate Checks
+
+Always run the benchmark through `bench` so timeouts are enforced across process groups and verbose stdout goes to `.autoresearch.run.log` instead of flooding your context:
 
 ```bash
-cd <working_dir> && timeout 300 ./autoresearch.checks.sh
+uv run --no-project "<eval_script>" bench \
+  --working-dir "<working_dir>" \
+  --timeout "<timeout_seconds>"
 ```
 
-If checks fail → status is `checks_failed`.
+`bench` runs `./autoresearch.sh`, parses `METRIC <name>=<value>` lines, automatically runs `./autoresearch.checks.sh` if present, evaluates Tier 1 gates, and prints a short status summary (plus the last 20 log lines on failure).
 
-### 5. Evaluate
+**Single-fix rule on trivial edit bugs:** If `bench` fails (`crash` or build error) because of an obvious syntax error or missing import introduced by your edit, inspect `.autoresearch.run.log`, fix it once, and re-run `bench`. Do not enter open-ended debugging loops; if the approach is fundamentally broken or times out, proceed to Step 4 and document why in `--asi`.
 
-Compare primary metric to baseline, respecting optimization direction:
-- Improved → `keep`
-- Worse or equal → `discard`
-- Benchmark didn't produce primary metric → `crash`
-- Checks failed → `checks_failed`
+### 4. Finalize, Log, and Manage Git State
 
-Compute confidence score if 3+ runs exist (read `autoresearch.jsonl` to get prior values):
-- Collect all positive primary metric values from current segment
-- Sorted median of values → median
-- Sorted median of `|value - median|` → MAD
-- If MAD = 0 or no kept results or best kept = baseline → confidence = null
-- Otherwise → confidence = `|best_kept - baseline| / MAD`
-
-### 6. Log to JSONL
-
-**Append** one JSON line to `autoresearch.jsonl`:
-
-```json
-{"run":<N>,"commit":"<hash_or_empty>","metric":<value>,"metrics":{<secondaries>},"status":"<status>","description":"<what was tried>","timestamp":<epoch_ms>,"segment":<seg>,"confidence":<score_or_null>,"asi":{<learnings>}}
-```
-
-Write the JSONL record **before** any git revert — it must survive.
-
-### 7. Git State
-
-**On `keep`:**
+Delegate dominance math, MAD confidence scoring, JSONL logging, frontier updates, and git commit/revert to `record`:
 
 ```bash
-git add -A
-git diff --cached --quiet || git commit -m "<description>
-
-Result: {\"status\":\"keep\",\"<metric_name>\":<value>,<secondaries>}"
+uv run --no-project "<eval_script>" record \
+  --working-dir "<working_dir>" \
+  --description "<concise one-line summary of what was tried>" \
+  --asi "<what was learned: why it helped, regressed, or failed gates>"
 ```
 
-**On `discard`, `crash`, or `checks_failed`:**
-
-```bash
-# Preserve autoresearch files, revert everything else
-git stash push -- autoresearch.jsonl autoresearch.md autoresearch.ideas.md autoresearch.sh autoresearch.checks.sh 2>/dev/null || true
-git checkout -- .
-git clean -fd 2>/dev/null
-git stash pop 2>/dev/null || true
-```
+`record` atomically:
+1. Evaluates Tier 1 gates (completion, finite objectives, `autoresearch.checks.sh`, and `--gate` metric bounds) and Tier 2 drift-free epsilon-Pareto dominance.
+2. On `keep`: commits code changes with a `Result:` JSON trailer and anchors `refs/autoresearch/keep/<sha>`.
+3. On `discard`, `crash`, or `checks_failed`: resets the working tree cleanly while preserving all `autoresearch.*` session files (without touching `git stash`).
+4. Appends the canonical entry to `autoresearch.jsonl`, updates `autoresearch.frontier.json`, and prints the fenced `result` block.
 
 ## Output Contract
 
-You MUST end your response with a fenced result block in exactly this format:
+Your final message MUST end with the exact fenced `result` block emitted by `autoresearch_eval.py record`:
 
 ```result
 status: keep|discard|crash|checks_failed
-metric: <primary_metric_value>
+metric: <lead_metric_value_or_null>
+objectives: <obj1>=<val1> [<obj2>=<val2> ...]
 confidence: <score_or_null>
+frontier_size: <int>
 commit: <short_hash_or_empty>
+parent: <short_hash>
+reason: <why kept, dominated, or failed gate>
 description: <one-line summary of what was tried>
-asi: <one-line summary of what was learned — not what was done>
+asi: <one-line summary of what was learned -- not merely what was edited>
 secondary: <key1>=<val1> <key2>=<val2> ...
 ```
 
-This block is how the orchestrator reads your result. It must be the last thing in your response.
-
 ## Rules
 
-- **Do not ask questions.** You have everything you need. If something is ambiguous, make a reasonable choice and note it in ASI.
-- **Do not skip the benchmark.** Every iteration must run `autoresearch.sh` and produce a metric.
-- **Do not skip JSONL logging.** The log must be written before any git revert.
-- **Do not modify files outside scope.** Respect the "off limits" list.
-- **Annotate failures heavily in ASI.** Reverted code is gone — ASI is the only surviving record of what was tried and why it failed.
-- **Keep it fast.** You are one iteration of many. Don't over-engineer or over-analyze. Implement, measure, report.
+- **Never ask questions.** Make reasonable engineering choices and note assumptions in `--asi`.
+- **Never skip `bench` or `record`.** Never hand-edit `autoresearch.jsonl` or `autoresearch.frontier.json` or compute Pareto/MAD math manually.
+- **Never modify files outside scope** or weaken `autoresearch.sh` / `autoresearch.checks.sh` to game metrics.
+- **Write high-signal ASI on failures.** Reverted code disappears from the working tree; `--asi` is the controller's memory of why a hypothesis failed, regressed a tradeoff axis, or violated a gate.
+- **Stay fast and surgical.** One hypothesis per iteration.
