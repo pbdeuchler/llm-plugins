@@ -1,0 +1,27 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "blank-slate-review",
+  "displayName": "Blank-Slate Review",
+  "version": "0.1.4",
+  "description": "Multi-perspective codebase review across seven engineering dimensions with severity-classified findings and holistic remediation.",
+  "suggestedPrompts": [
+    "Run a blank-slate review of this codebase.",
+    "Review this directory and classify findings by severity.",
+    "Give me a multi-perspective review of these changes."
+  ],
+  "author": {
+    "name": "PBD",
+    "email": "pbdeuchler@gmail.com",
+    "url": "https://github.com/pbdeuchler"
+  },
+  "homepage": "https://github.com/pbdeuchler/llm-plugins/tree/master/plugins/blank-slate-review",
+  "repository": "https://github.com/pbdeuchler/llm-plugins",
+  "license": "UNLICENSED",
+  "keywords": [
+    "code review",
+    "codebase analysis",
+    "multi-persona",
+    "engineering review",
+    "workflow"
+  ]
+}

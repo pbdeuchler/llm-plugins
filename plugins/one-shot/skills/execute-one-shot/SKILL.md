@@ -1,5 +1,5 @@
 ---
-name: executing-one-shot
+name: execute-one-shot
 description: Use for executing implementation plans
 ---
 

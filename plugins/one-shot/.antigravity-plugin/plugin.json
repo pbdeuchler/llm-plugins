@@ -1,0 +1,27 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "one-shot",
+  "displayName": "One-Shot",
+  "version": "0.5.2",
+  "description": "Execute a scoped implementation plan end-to-end with TDD, per-step code review, holistic final review, and PR creation.",
+  "suggestedPrompts": [
+    "Execute this implementation plan end-to-end.",
+    "Implement, test, and open a PR for this plan.",
+    "Run a holistic review of the change I just made."
+  ],
+  "author": {
+    "name": "PBD",
+    "email": "pbdeuchler@gmail.com",
+    "url": "https://github.com/pbdeuchler"
+  },
+  "homepage": "https://github.com/pbdeuchler/llm-plugins/tree/master/plugins/one-shot",
+  "repository": "https://github.com/pbdeuchler/llm-plugins",
+  "license": "UNLICENSED",
+  "keywords": [
+    "skills",
+    "one shot",
+    "prompting",
+    "workflow",
+    "prompt engineering"
+  ]
+}

@@ -1,6 +1,6 @@
 # llm-plugins
 
-Claude Code plugins for design, implementation, and development workflows.
+Plugins for Claude Code, Codex, and Google Antigravity covering design, implementation, and development workflows.
 
 ## Conventions
 
@@ -24,12 +24,16 @@ This format keeps the model on-rails better than fenced code blocks with plain t
 
 **Do not** write Task invocations as prose like "Use the Task tool with subagent_type X and prompt Y". Use the XML block format.
 
-### Version Updates Require Marketplace and Changelog Sync
+### Version Updates Require Manifest, Marketplace, and Changelog Sync
 
-When updating a plugin's version in its `.claude-plugin/plugin.json`, you must also:
+When updating a plugin's version, keep all three harness manifests, the marketplaces, and the changelog in sync:
 
-1. Update the corresponding version in `.claude-plugin/marketplace.json` at the repo root
-2. Add a changelog entry to `CHANGELOG.md` at the repo root
+1. Update `version` in all three plugin manifests:
+   - `plugins/<name>/.claude-plugin/plugin.json`
+   - `plugins/<name>/.codex-plugin/plugin.json`
+   - `plugins/<name>/.antigravity-plugin/plugin.json`
+2. Update the corresponding `version` in `.claude-plugin/marketplace.json` at the repo root (and add/remove entries in `.agents/plugins/marketplace.json` when adding or removing a plugin; `.agents/plugins.json` auto-discovers `plugins/*` for Antigravity)
+3. Add a changelog entry to `CHANGELOG.md` at the repo root
 
 Changelog entries go at the top (after the `# Changelog` heading) and follow the format:
 

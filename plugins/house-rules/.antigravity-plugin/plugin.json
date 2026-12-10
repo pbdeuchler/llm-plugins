@@ -1,0 +1,28 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "house-rules",
+  "displayName": "House Rules",
+  "version": "0.2.1",
+  "description": "Behavioral guardrails and skills distilled from past user-correction patterns, covering references, UI verification, and tests.",
+  "suggestedPrompts": [
+    "Apply house-rules guardrails to my current task.",
+    "Did I just violate a recurring correction pattern?",
+    "Check my UI changes and test coverage before finishing."
+  ],
+  "author": {
+    "name": "PBD",
+    "email": "pbdeuchler@gmail.com",
+    "url": "https://github.com/pbdeuchler"
+  },
+  "homepage": "https://github.com/pbdeuchler/llm-plugins/tree/master/plugins/house-rules",
+  "repository": "https://github.com/pbdeuchler/llm-plugins",
+  "license": "UNLICENSED",
+  "keywords": [
+    "hooks",
+    "skills",
+    "discipline",
+    "guardrails",
+    "git",
+    "workflow"
+  ]
+}

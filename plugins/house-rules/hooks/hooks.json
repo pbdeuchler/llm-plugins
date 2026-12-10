@@ -1,6 +1,5 @@
 {
   "hooks": {
-    "PreToolUse": [],
     "PostToolUse": [
       {
         "matcher": "Write|Edit",

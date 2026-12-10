@@ -1,13 +1,21 @@
 {
   "name": "autoresearch",
+  "displayName": "Autoresearch",
   "description": "Autonomous single- or multi-objective experiment loop with Pareto frontier and guardrail evaluation",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "author": {
     "name": "PBD",
-    "email": "pbdeuchler@gmail.com"
+    "email": "pbdeuchler@gmail.com",
+    "url": "https://github.com/pbdeuchler"
   },
-  "homepage": "https://github.com/pbdeuchler/llm-plugins/plugins/autoresearch",
-  "repository": "https://github.com/pbdeuchler/llm-plugins.git",
+  "homepage": "https://github.com/pbdeuchler/llm-plugins/tree/master/plugins/autoresearch",
+  "repository": "https://github.com/pbdeuchler/llm-plugins",
   "license": "UNLICENSED",
-  "keywords": ["autoresearch", "optimization", "pareto", "experiments", "autonomous"]
+  "keywords": [
+    "autoresearch",
+    "optimization",
+    "pareto",
+    "experiments",
+    "autonomous"
+  ]
 }

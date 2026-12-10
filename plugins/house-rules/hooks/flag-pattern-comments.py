@@ -45,20 +45,32 @@ def main() -> None:
     except json.JSONDecodeError:
         sys.exit(0)
 
-    if data.get("tool_name") not in ("Write", "Edit", "MultiEdit"):
-        sys.exit(0)
-
+    tool_name = data.get("tool_name")
     tool_input = data.get("tool_input", {}) or {}
     candidates: list[str] = []
-    for key in ("content", "new_string"):
-        v = tool_input.get(key)
-        if isinstance(v, str):
-            candidates.append(v)
-    for edit in tool_input.get("edits", []) or []:
-        if isinstance(edit, dict):
-            v = edit.get("new_string")
+
+    if tool_name in ("Write", "Edit", "MultiEdit"):
+        for key in ("content", "new_string"):
+            v = tool_input.get(key)
             if isinstance(v, str):
                 candidates.append(v)
+        for edit in tool_input.get("edits", []) or []:
+            if isinstance(edit, dict):
+                v = edit.get("new_string")
+                if isinstance(v, str):
+                    candidates.append(v)
+    elif tool_name == "apply_patch":
+        patch = tool_input.get("command")
+        if isinstance(patch, str):
+            added = [
+                line[1:]
+                for line in patch.splitlines()
+                if line.startswith("+") and not line.startswith("+++")
+            ]
+            if added:
+                candidates.append("\n".join(added))
+    else:
+        sys.exit(0)
 
     blob = "\n".join(candidates)
     matches = PATTERN_COMMENT.findall(blob)

@@ -1,13 +1,15 @@
 {
   "name": "blank-slate-review",
+  "displayName": "Blank-Slate Review",
   "description": "Multi-perspective codebase review with severity-classified findings and holistic remediation",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "author": {
     "name": "PBD",
-    "email": "pbdeuchler@gmail.com"
+    "email": "pbdeuchler@gmail.com",
+    "url": "https://github.com/pbdeuchler"
   },
-  "homepage": "https://github.com/pbdeuchler/llm-plugins/plugins/blank-slate-review",
-  "repository": "https://github.com/pbdeuchler/llm-plugins.git",
+  "homepage": "https://github.com/pbdeuchler/llm-plugins/tree/master/plugins/blank-slate-review",
+  "repository": "https://github.com/pbdeuchler/llm-plugins",
   "license": "UNLICENSED",
   "keywords": [
     "code review",
