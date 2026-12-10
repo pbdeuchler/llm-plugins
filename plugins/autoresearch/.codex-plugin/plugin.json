@@ -1,7 +1,7 @@
 {
   "name": "autoresearch",
-  "version": "0.3.3",
-  "description": "Autonomous experiment loop for optimizing any measurable target.",
+  "version": "0.4.0",
+  "description": "Autonomous single- or multi-objective experiment loop with Pareto frontier and guardrail evaluation.",
   "author": {
     "name": "PBD",
     "email": "pbdeuchler@gmail.com",
@@ -19,8 +19,8 @@
   "skills": "./skills/",
   "interface": {
     "displayName": "Autoresearch",
-    "shortDescription": "Autonomous experiment loop for any measurable target.",
-    "longDescription": "Point it at a metric and it iteratively tries ideas, benchmarks them, keeps improvements, discards regressions, and logs everything until a time or iteration limit is reached.",
+    "shortDescription": "Autonomous single- or multi-objective experiment loop.",
+    "longDescription": "Point it at one metric or competing objectives with guardrail bounds; it tests hypotheses in isolated subagents, enforces deterministic gates and epsilon-Pareto dominance, and logs learnings.",
     "developerName": "PBD",
     "category": "Developer Tools",
     "capabilities": [

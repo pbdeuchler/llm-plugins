@@ -1,78 +1,72 @@
 ---
 name: experiment-git-ops
-description: Git commit and revert patterns for autoresearch experiments. Use when keeping or discarding experiment results to manage git state correctly.
+description: Use when committing kept experiments, reverting discarded or failed runs, anchoring non-linear Pareto frontier commits, or switching parent commits in autoresearch.
 user-invocable: false
 ---
 
 # Experiment Git Operations
 
-Manages git state during the autoresearch loop. Successful experiments are committed with structured metadata. Failed experiments are reverted while preserving autoresearch state files.
+Manages git working tree and commit history across single-objective and multi-objective Pareto loops. `autoresearch_eval.py` (`record` and `checkout`) performs these operations atomically.
 
-## Protected Files
+## Protected Session Files
 
-These files are **never reverted**, regardless of experiment outcome:
+These files persist across every revert and frontier parent switch:
 
 - `autoresearch.jsonl`
+- `autoresearch.frontier.json`
 - `autoresearch.md`
 - `autoresearch.ideas.md`
 - `autoresearch.sh`
 - `autoresearch.checks.sh`
+- `autoresearch.config.json`
 
-## On `keep` — Commit
+Scratch files (`.autoresearch.run.log`, `.autoresearch.bench.json`) are deleted before every commit or revert so benchmark logs never pollute git history.
 
-When an experiment improves the primary metric:
+## On `keep` -- Commit and Anchor Ref
 
-1. Stage all changes: `git add -A`
-2. Check if there are staged changes: `git diff --cached --quiet` (exit code 1 = changes exist)
-3. If changes exist, commit with structured message:
+When a candidate passes all gates and is accepted onto the frontier:
+
+1. Remove scratch files (`.autoresearch.run.log`, `.autoresearch.bench.json`).
+2. Stage code changes (`git add -A`) while keeping `autoresearch.jsonl` and `autoresearch.frontier.json` unstaged so experiment commits contain clean diffs.
+3. If staged changes exist (`git diff --cached --quiet` exits 1), commit with a structured `Result:` JSON trailer:
 
 ```
 <description>
 
-Result: {"status":"keep","<metric_name>":<value>,<secondary_metrics>}
+Result: {"status":"keep","<obj1>":<val1>,"<obj2>":<val2>,<secondary_metrics>}
 ```
 
-The `Result:` trailer is a JSON object containing:
-- `status`: always `"keep"`
-- Primary metric: key is the metric name, value is the numeric result
-- Secondary metrics: each as key-value pairs
-
-**Example commit message:**
-```
-Inline hot loop in render phase
-
-Result: {"status":"keep","total_µs":14600,"compile_µs":4100,"render_µs":9500}
-```
-
-4. If no changes to commit (pure measurement variation), skip the commit but still log to JSONL.
-
-## On `discard`, `crash`, or `checks_failed` — Revert
-
-When an experiment fails or doesn't improve:
-
-1. **Stage protected files first** (so they survive the revert):
+4. If no staged changes exist (e.g., Run #1 baseline on a clean tree), record current `HEAD` without creating an empty commit.
+5. **Anchor a lightweight git ref** `refs/autoresearch/keep/<short_sha>`:
 
 ```bash
-git add autoresearch.jsonl autoresearch.md autoresearch.ideas.md autoresearch.sh autoresearch.checks.sh 2>/dev/null || true
+git update-ref "refs/autoresearch/keep/$SHORT_SHA" "$(git rev-parse HEAD)"
 ```
 
-2. **Stash protected files, revert everything, restore them:**
+Why this matters: in multi-objective Pareto mode, branching a later experiment from an earlier frontier commit moves `HEAD` laterally (`C1 <- C2` vs `C1 <- C3`). Anchoring `refs/autoresearch/keep/<sha>` keeps every kept commit reachable in Git's object graph (surviving `git gc`) without cluttering `git branch` or `git tag`.
+
+## On `discard`, `crash`, or `checks_failed` -- Temp-Dir-Safe Revert
+
+Never use `git stash push -- <file_list>` to protect session files: `git stash push` aborts if any listed optional file (such as `autoresearch.checks.sh` or `autoresearch.ideas.md`) does not exist on disk, and a subsequent `git stash pop` can pop an unrelated stash owned by the user.
+
+Instead, `autoresearch_eval.py` reverts safely via a temporary directory:
+
+1. Copy all existing protected session files (preserving executable mode bits via `cp -p` / `shutil.copy2`) to a fresh `mktemp -d` directory.
+2. Reset index and working tree cleanly: `git reset --hard HEAD && git clean -fd`.
+3. Copy the saved session files back into the working directory.
+
+## Switching Frontier Parent Commits (`checkout`)
+
+When starting an iteration from a specific Pareto frontier commit `<parent_sha>` that differs from `HEAD`:
 
 ```bash
-git stash push -- autoresearch.jsonl autoresearch.md autoresearch.ideas.md autoresearch.sh autoresearch.checks.sh 2>/dev/null || true
-git checkout -- .
-git clean -fd 2>/dev/null
-git stash pop 2>/dev/null || true
+uv run --no-project "<eval_script>" checkout --working-dir "<working_dir>" --commit "<parent_sha>"
 ```
 
-This restores the working tree to the last committed state while keeping all autoresearch state files intact.
+This anchors all frontier commits, resets the branch working tree to `<parent_sha>`, and restores all protected `autoresearch.*` session files intact.
 
-## Branch Management
+## Branch Lifecycle
 
-- **New session**: Create branch `autoresearch/<goal>-<YYYY-MM-DD>` from current HEAD.
-- **Resume**: Stay on the existing autoresearch branch.
-- **Graceful shutdown**: Commit all autoresearch files before stopping.
-
-## Why This Matters
-
-Discarded and crashed experiments are **completely erased** from the working tree. The only surviving record is the description and ASI in `autoresearch.jsonl`. This is why heavy annotation of failures is critical — without it, future iterations will re-discover the same dead ends.
+- **New session**: `git checkout -b autoresearch/<goal>-<YYYY-MM-DD>`
+- **Resume**: Stay on the active autoresearch branch.
+- **Graceful shutdown**: In Pareto mode, check out the recommended frontier commit so `HEAD` points to the best default candidate, then commit all `autoresearch.*` session files.

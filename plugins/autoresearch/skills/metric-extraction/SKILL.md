@@ -1,77 +1,59 @@
 ---
 name: metric-extraction
-description: Parse METRIC output lines, infer units, and track primary vs secondary metrics. Use when processing experiment output from autoresearch.sh.
+description: Use when parsing METRIC output lines from autoresearch.sh, inferring units, or designing benchmark output for objectives, guardrail gates, and diagnostic monitors.
 user-invocable: false
 ---
 
 # Metric Extraction
 
-Parses structured output from `autoresearch.sh` to extract primary and secondary metrics.
+`autoresearch.sh` communicates structured measurements by printing `METRIC <name>=<value>` lines to stdout. `autoresearch_eval.py` parses these lines automatically while keeping raw build and benchmark logs out of the agent's context window.
 
 ## Output Format
 
-Each metric is a single line matching:
+Each measurement is a single line matching:
 
 ```
 METRIC <name>=<value>
 ```
 
-- **Name**: word characters (`a-z`, `A-Z`, `0-9`, `_`), dots (`.`), or `µ`. Examples: `total_µs`, `compile_ms`, `cache.hits`
-- **Value**: any token parseable as a finite number. `NaN`, `Infinity`, and non-numeric values are silently ignored.
-- One metric per line. Lines not starting with `METRIC` are ignored (but may contain useful diagnostics).
-- If a name appears multiple times, the **last occurrence wins**.
-
-## Primary vs Secondary
-
-- **Primary metric**: The one whose name matches what was declared at session init (the optimization target). This is what determines `keep` vs `discard`.
-- **Secondary metrics**: All other `METRIC` lines. Tracked for tradeoff monitoring but don't affect keep/discard decisions.
-
-If the primary metric is missing from output, treat the run as a **crash** — the benchmark didn't produce the expected data.
+- **Name**: `[A-Za-z0-9_.-]+` (legacy microsecond suffix is also accepted). Prefer clean ASCII names such as `total_us`, `peak_rss_mb`, `val_bpb`, `cache.hit_rate`, `loc`.
+- **Value**: Any finite float or integer (`14600`, `0.9979`, `-1.42`, `0`). `NaN`, `Infinity`, and non-numeric tokens are ignored.
+- Lines not starting with `METRIC ` are ignored by the parser (captured in `.autoresearch.run.log` for crash diagnostics).
+- If a metric name appears multiple times in one run, the **last valid occurrence wins**.
+- If `autoresearch.sh` exits non-zero, times out, or omits any declared objective metric, the run is classified as `crash`.
 
 ## Unit Inference
 
-Infer units from metric name suffixes for display and context:
+When a unit is not explicitly supplied at `init`, `autoresearch_eval.py` infers display units from metric suffixes:
 
-| Suffix | Unit |
-|--------|------|
-| `µs` | µs (microseconds) |
-| `_ms` | ms (milliseconds) |
-| `_s` or `_sec` | s (seconds) |
-| `_kb` | kb (kilobytes) |
-| `_mb` | mb (megabytes) |
-| (none matched) | (unitless) |
+| Suffix | Inferred Unit |
+|--------|---------------|
+| `_ns` | `ns` |
+| `_us` | `us` |
+| `_ms` | `ms` |
+| `_s`, `_sec`, `_secs` | `s` |
+| `_kb` | `kb` |
+| `_mb` | `mb` |
+| `_gb` | `gb` |
+| `_pct`, `_percent` | `%` |
+| `loc`, `_loc`, `lines_of_code` | `loc` |
+| (other) | `""` (unitless) |
 
-Units are informational — they don't affect computation.
+## Four Roles for Emitted Metrics
 
-## Tracking Across Runs
+Every `METRIC` line serves one of four roles (configured in `init`):
 
-Maintain a list of known secondary metrics discovered across the session. When a new metric name appears in output that hasn't been seen before, register it with its inferred unit. This allows consistent reporting even when scripts evolve during the loop.
+1. **Optimization Objective (`--objective`)**: Drives `keep` vs `discard` (1 objective = scalar running best; 2-4 objectives = epsilon-Pareto frontier).
+2. **Hard Guardrail Gate (`--gate`)**: Enforces `min=<val>` and/or `max=<val>` ceilings/floors. Violating any gate marks the run `checks_failed` even if objectives improved.
+3. **Rubric / Judge Metric (optional)**: Coarse integer score (e.g., `1-10` with `epsilon >= 1.0`) emitted by an evaluation harness or blind judge subagent when optimizing qualitative outputs.
+4. **Diagnostic Monitor**: Any other `METRIC` line. Recorded in `metrics` of every `autoresearch.jsonl` entry to localize phase bottlenecks (`compile_us`, `parse_us`, `alloc_count`) without affecting `keep`/`discard`.
 
-## Recording in JSONL
+## Designing `autoresearch.sh`
 
-When logging an experiment, record metrics as:
+Build `autoresearch.sh` (`set -euo pipefail`) for high signal-to-noise:
 
-```json
-{
-  "metric": 14600,
-  "metrics": {
-    "compile_µs": 4100,
-    "render_µs": 9500,
-    "cache.hits": 42
-  }
-}
-```
-
-- `metric`: the primary metric's numeric value (top-level for easy querying)
-- `metrics`: object of all secondary metric name→value pairs
-
-## Designing Informative Output
-
-The `autoresearch.sh` script should output whatever helps the agent make better decisions:
-
-- **Phase timings** when the workload has distinct stages
-- **Error counts or categories** when correctness can fail in different ways
-- **Memory/cache diagnostics** when relevant to the optimization
-- **Domain-specific signals** that help localize regressions
-
-The script can be updated during the loop as you learn what signal matters. Add instrumentation when you need more data to decide where to focus next.
+- **Fail fast** on build or syntax errors before running long workloads.
+- **Suppress noisy build chatter** (redirect verbose compiler output unless a step fails).
+- **Stabilize fast benchmarks**: If a single run takes `< 5s`, run 3-7 repetitions inside `autoresearch.sh` and emit the median so OS scheduling jitter does not dominate.
+- **Emit code size when simplicity matters**: One line such as `echo "METRIC loc=$(cat src/target.rs | wc -l | tr -d ' ')"` gives deterministic zero-noise protection against code bloat (either as `--gate loc:max=500` or `--objective loc:lower:loc:15`).
+- **Evolve instrumentation**: You may add new diagnostic `METRIC` lines during a session when you need phase-level visibility to isolate a bottleneck.
