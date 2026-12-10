@@ -1,13 +1,15 @@
 {
   "name": "house-style",
+  "displayName": "House Style",
   "description": "House style for software development",
-  "version": "2.1.0",
+  "version": "2.1.1",
   "author": {
     "name": "PBD",
-    "email": "pbdeuchler@gmail.com"
+    "email": "pbdeuchler@gmail.com",
+    "url": "https://github.com/pbdeuchler"
   },
-  "homepage": "https://github.com/pbdeuchler/llm-plugins/plugins/house-style",
-  "repository": "https://github.com/pbdeuchler/llm-plugins.git",
+  "homepage": "https://github.com/pbdeuchler/llm-plugins/tree/master/plugins/house-style",
+  "repository": "https://github.com/pbdeuchler/llm-plugins",
   "license": "UNLICENSED",
   "keywords": [
     "skills",

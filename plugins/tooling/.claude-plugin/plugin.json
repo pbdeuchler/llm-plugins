@@ -1,13 +1,15 @@
 {
   "name": "tooling",
-  "description": "Skills for effective use of developer tooling",
-  "version": "0.3.1",
+  "displayName": "Tooling",
+  "description": "Skills and hooks for effective use of developer tooling",
+  "version": "0.3.2",
   "author": {
     "name": "PBD",
-    "email": "pbdeuchler@gmail.com"
+    "email": "pbdeuchler@gmail.com",
+    "url": "https://github.com/pbdeuchler"
   },
-  "homepage": "https://github.com/pbdeuchler/llm-plugins/plugins/tooling",
-  "repository": "https://github.com/pbdeuchler/llm-plugins.git",
+  "homepage": "https://github.com/pbdeuchler/llm-plugins/tree/master/plugins/tooling",
+  "repository": "https://github.com/pbdeuchler/llm-plugins",
   "license": "UNLICENSED",
   "keywords": [
     "skills",

@@ -1,6 +1,6 @@
 # llm-plugins
 
-Claude Code plugins for design, implementation, and development workflows. Largely stolen from [ed3d-plugins](https://github.com/ed3dai/ed3d-plugins), [ToB](https://github.com/trailofbits/skills), [davebcn87](https://github.com/davebcn87/pi-autoresearch) and ever so slightly modified.
+Plugins for Claude Code, Codex, and Google Antigravity covering design, implementation, and development workflows. Largely stolen from [ed3d-plugins](https://github.com/ed3dai/ed3d-plugins), [ToB](https://github.com/trailofbits/skills), [davebcn87](https://github.com/davebcn87/pi-autoresearch) and ever so slightly modified.
 
 ## Plugins
 
@@ -54,7 +54,7 @@ Opinionated development guides covering coding patterns, testing strategies, dat
 
 ### tooling
 
-Reference skills for developer tools: `ast-grep` for structural code search and transformation, and `qmd` for searching markdown knowledge bases. Loaded automatically when relevant tool usage is detected.
+Reference skills and hooks for developer tools: `ast-grep` for structural code search and transformation, `qmd` for searching markdown knowledge bases, and `uv`/`uvx` for Python execution and package management. Loaded automatically when relevant tool usage is detected.
 
 ```
 /plugin install tooling@llm-plugins
@@ -62,15 +62,13 @@ Reference skills for developer tools: `ast-grep` for structural code search and 
 
 ## Installation
 
-### Add the marketplace
+### Claude Code
+
+Add the marketplace and install plugins:
 
 ```bash
 /plugin marketplace add https://github.com/pbdeuchler/llm-plugins.git
 ```
-
-### Install plugins
-
-All plugins are available from the `llm-plugins` marketplace:
 
 ```bash
 /plugin install autoresearch@llm-plugins
@@ -80,4 +78,43 @@ All plugins are available from the `llm-plugins` marketplace:
 /plugin install one-shot@llm-plugins
 /plugin install quick-plan@llm-plugins
 /plugin install tooling@llm-plugins
+```
+
+### Codex
+
+Add the repo marketplace (`.agents/plugins/marketplace.json`) and install plugins:
+
+```bash
+codex plugin marketplace add pbdeuchler/llm-plugins
+codex plugin add autoresearch@llm-plugins
+codex plugin add blank-slate-review@llm-plugins
+codex plugin add house-rules@llm-plugins
+codex plugin add house-style@llm-plugins
+codex plugin add one-shot@llm-plugins
+codex plugin add quick-plan@llm-plugins
+codex plugin add tooling@llm-plugins
+```
+
+### Google Antigravity
+
+Install any plugin directly from a local checkout:
+
+```bash
+agy plugin install ./plugins/autoresearch
+agy plugin install ./plugins/blank-slate-review
+agy plugin install ./plugins/house-rules
+agy plugin install ./plugins/house-style
+agy plugin install ./plugins/one-shot
+agy plugin install ./plugins/quick-plan
+agy plugin install ./plugins/tooling
+```
+
+Or inherit all plugins from a local checkout in your project's `.agents/plugins.json` (or `~/.gemini/config/plugins.json`):
+
+```json
+{
+  "inherits": [
+    { "path": "/path/to/llm-plugins/.agents/plugins.json" }
+  ]
+}
 ```

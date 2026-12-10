@@ -1,0 +1,27 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "quick-plan",
+  "displayName": "Quick Plan",
+  "version": "0.1.4",
+  "description": "Tightly scoped implementation planning of five steps or fewer, vetted by a panel of specialist engineer subagents.",
+  "suggestedPrompts": [
+    "Make a tightly scoped plan for this change.",
+    "Plan this feature in five steps or fewer.",
+    "Have the specialist panel review my approach."
+  ],
+  "author": {
+    "name": "PBD",
+    "email": "pbdeuchler@gmail.com",
+    "url": "https://github.com/pbdeuchler"
+  },
+  "homepage": "https://github.com/pbdeuchler/llm-plugins/tree/master/plugins/quick-plan",
+  "repository": "https://github.com/pbdeuchler/llm-plugins",
+  "license": "UNLICENSED",
+  "keywords": [
+    "planning",
+    "implementation",
+    "design",
+    "architecture",
+    "workflow"
+  ]
+}

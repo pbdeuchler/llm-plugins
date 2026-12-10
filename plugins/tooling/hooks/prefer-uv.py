@@ -29,21 +29,26 @@ WRAPPERS = {"sudo", "env", "time", "nice", "command", "exec", "stdbuf", "nohup"}
 SEGMENT_SPLIT = re.compile(r"&&|\|\||;|\||\n")
 
 
-def allow() -> None:
+def allow(antigravity: bool = False) -> None:
+    if antigravity:
+        json.dump({"decision": "allow"}, sys.stdout)
     sys.exit(0)
 
 
-def deny(reason: str) -> None:
-    json.dump(
-        {
-            "hookSpecificOutput": {
-                "hookEventName": "PreToolUse",
-                "permissionDecision": "deny",
-                "permissionDecisionReason": reason,
-            }
-        },
-        sys.stdout,
-    )
+def deny(reason: str, antigravity: bool = False) -> None:
+    if antigravity:
+        json.dump({"decision": "deny", "reason": reason}, sys.stdout)
+    else:
+        json.dump(
+            {
+                "hookSpecificOutput": {
+                    "hookEventName": "PreToolUse",
+                    "permissionDecision": "deny",
+                    "permissionDecisionReason": reason,
+                }
+            },
+            sys.stdout,
+        )
     sys.exit(0)
 
 
@@ -108,21 +113,38 @@ def suggest(tokens: list[str]) -> str | None:
     return None
 
 
+def parse_event(data: object) -> tuple[bool, str | None]:
+    """Extract (is_antigravity, shell_command) from a PreToolUse JSON payload."""
+    if not isinstance(data, dict):
+        return (False, None)
+
+    tool_call = data.get("toolCall")
+    if isinstance(tool_call, dict):
+        if tool_call.get("name") != "run_command":
+            return (True, None)
+        args = tool_call.get("args")
+        cmd = args.get("CommandLine") if isinstance(args, dict) else None
+        return (True, cmd if isinstance(cmd, str) and cmd.strip() else None)
+
+    if data.get("tool_name") != "Bash":
+        return (False, None)
+    tool_input = data.get("tool_input")
+    cmd = tool_input.get("command") if isinstance(tool_input, dict) else None
+    return (False, cmd if isinstance(cmd, str) and cmd.strip() else None)
+
+
 def main() -> None:
     try:
         data = json.load(sys.stdin)
     except json.JSONDecodeError:
         allow()
 
-    if data.get("tool_name") != "Bash":
-        allow()
-
-    command = (data.get("tool_input", {}) or {}).get("command")
-    if not isinstance(command, str) or not command.strip():
-        allow()
+    antigravity, command = parse_event(data)
+    if not command:
+        allow(antigravity)
 
     if not shutil.which("uv"):
-        allow()  # requirement only applies when uv is installed
+        allow(antigravity)  # requirement only applies when uv is installed
 
     for segment in SEGMENT_SPLIT.split(command):
         segment = segment.strip()
@@ -134,10 +156,11 @@ def main() -> None:
                 "tooling: uv is installed - prefer it over calling python "
                 f"directly. {msg} See the tooling:howto-uv skill. If this case "
                 "genuinely needs raw python (activated venv, repo not on uv), "
-                "say so and proceed."
+                "say so and proceed.",
+                antigravity=antigravity,
             )
 
-    allow()
+    allow(antigravity)
 
 
 if __name__ == "__main__":

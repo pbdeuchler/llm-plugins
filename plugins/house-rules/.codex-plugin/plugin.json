@@ -1,6 +1,6 @@
 {
   "name": "house-rules",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Deterministic guardrails and skills that prevent recurring user-correction patterns. Sister plugin to house-style.",
   "author": {
     "name": "PBD",
@@ -11,9 +11,11 @@
   "repository": "https://github.com/pbdeuchler/llm-plugins",
   "license": "UNLICENSED",
   "keywords": [
+    "hooks",
     "skills",
     "discipline",
     "guardrails",
+    "git",
     "workflow"
   ],
   "skills": "./skills/",

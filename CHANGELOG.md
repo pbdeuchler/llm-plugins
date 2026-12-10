@@ -1,5 +1,31 @@
 # Changelog
 
+## [autoresearch] 0.4.1, [blank-slate-review] 0.1.4, [house-rules] 0.2.1, [house-style] 2.1.1, [one-shot] 0.5.2, [quick-plan] 0.1.4, [tooling] 0.3.2
+
+Add Google Antigravity plugin compatibility and bring Claude Code and Codex manifests and structure up to current specifications.
+
+**New:**
+
+- `.antigravity-plugin/plugin.json` manifests for all 7 plugins (conforming to `https://antigravity.google/schemas/v1/plugin.json`).
+- `.agents/plugins/marketplace.json` repo marketplace for Codex.
+- `.agents/plugins.json` discovery manifest for Antigravity.
+- `plugins/tooling/hooks.json` for Antigravity `PreToolUse` (`run_command`) hook support, with `prefer-uv.py` handling both Claude Code/Codex and Antigravity payloads.
+
+**Changed:**
+
+- Added `displayName` and `author.url` to `.claude-plugin/plugin.json` manifests and `.claude-plugin/marketplace.json`, normalized `repository` URLs, and removed the dead 404 `$schema` link from `.claude-plugin/marketplace.json`.
+- Extended `plugins/house-rules/hooks/flag-pattern-comments.py` to handle Codex `apply_patch` `PostToolUse` payloads alongside Claude Code `Write`/`Edit`/`MultiEdit`.
+- Synced `keywords` across Claude Code, Codex, and Antigravity manifests.
+- Updated `CLAUDE.md` and `README.md` with multi-harness installation and version-sync conventions.
+
+**Fixed:**
+
+- Fixed broken GitHub `homepage` URLs (missing `/tree/master/`) in 6 `.claude-plugin/plugin.json` manifests.
+- Fixed `plugins/one-shot/skills/execute-one-shot/SKILL.md` frontmatter `name` mismatch (`executing-one-shot` -> `execute-one-shot`) so it matches its directory name and command invocation.
+- Trimmed `plugins/house-style/.codex-plugin/plugin.json` `interface.defaultPrompt` from 4 entries to 3 (Codex maximum).
+- Removed plugin-root `CLAUDE.md` files in `house-rules` and `house-style` (which caused `claude plugin validate --strict` failures) and the empty `plugins/house-style/agents/.keep` directory.
+- Removed leftover empty `PreToolUse` array from `plugins/house-rules/hooks/hooks.json` and set executable permissions (`0755`) on `plugins/tooling/hooks/prefer-uv.py`.
+
 ## [autoresearch] 0.4.0
 
 Multi-objective epsilon-Pareto optimization, three-tier signal gating, and deterministic evaluation tooling.

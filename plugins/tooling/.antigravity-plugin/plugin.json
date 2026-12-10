@@ -1,0 +1,30 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "tooling",
+  "displayName": "Tooling",
+  "version": "0.3.2",
+  "description": "Reference skills and hooks for developer tooling including ast-grep structural search, qmd markdown search, and uv for Python.",
+  "suggestedPrompts": [
+    "Search this codebase structurally with ast-grep.",
+    "Run this Python with uv instead of pip and venv.",
+    "Search my markdown notes with qmd for relevant context."
+  ],
+  "author": {
+    "name": "PBD",
+    "email": "pbdeuchler@gmail.com",
+    "url": "https://github.com/pbdeuchler"
+  },
+  "homepage": "https://github.com/pbdeuchler/llm-plugins/tree/master/plugins/tooling",
+  "repository": "https://github.com/pbdeuchler/llm-plugins",
+  "license": "UNLICENSED",
+  "keywords": [
+    "skills",
+    "tooling",
+    "ast-grep",
+    "code-search",
+    "refactoring",
+    "uv",
+    "python",
+    "hooks"
+  ]
+}

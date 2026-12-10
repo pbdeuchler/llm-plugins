@@ -1,0 +1,27 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "autoresearch",
+  "displayName": "Autoresearch",
+  "version": "0.4.1",
+  "description": "Autonomous single- or multi-objective experiment loop with Pareto frontier tracking and deterministic guardrail evaluation.",
+  "suggestedPrompts": [
+    "Start an autoresearch loop to optimize this metric.",
+    "Set up experiments to minimize latency here.",
+    "Resume my autoresearch session."
+  ],
+  "author": {
+    "name": "PBD",
+    "email": "pbdeuchler@gmail.com",
+    "url": "https://github.com/pbdeuchler"
+  },
+  "homepage": "https://github.com/pbdeuchler/llm-plugins/tree/master/plugins/autoresearch",
+  "repository": "https://github.com/pbdeuchler/llm-plugins",
+  "license": "UNLICENSED",
+  "keywords": [
+    "autoresearch",
+    "optimization",
+    "pareto",
+    "experiments",
+    "autonomous"
+  ]
+}

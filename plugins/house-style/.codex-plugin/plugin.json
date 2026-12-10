@@ -1,6 +1,6 @@
 {
   "name": "house-style",
-  "version": "2.1.0",
+  "version": "2.1.1",
   "description": "House style for software development.",
   "author": {
     "name": "PBD",
@@ -12,6 +12,9 @@
   "license": "UNLICENSED",
   "keywords": [
     "skills",
+    "tdd",
+    "debugging",
+    "collaboration",
     "best-practices",
     "workflows",
     "github",
@@ -33,8 +36,7 @@
     "defaultPrompt": [
       "Apply house-style conventions to my current task.",
       "Run a holistic review of this branch against its plan.",
-      "Write a thorough GitHub issue for this problem.",
-      "Run a hygiene pass over this issue's labels and markdown."
+      "Write a thorough GitHub issue for this problem."
     ],
     "brandColor": "#1E3A8A"
   }

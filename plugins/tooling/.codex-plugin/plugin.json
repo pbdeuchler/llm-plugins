@@ -1,6 +1,6 @@
 {
   "name": "tooling",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "Skills for effective use of developer tooling. Sister plugin to house-style and house-rules.",
   "author": {
     "name": "PBD",

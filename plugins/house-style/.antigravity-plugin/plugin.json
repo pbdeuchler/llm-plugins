@@ -1,0 +1,31 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "house-style",
+  "displayName": "House Style",
+  "version": "2.1.1",
+  "description": "Opinionated engineering skills covering coding discipline, testing, PostgreSQL, technical writing, issue authoring, and holistic review.",
+  "suggestedPrompts": [
+    "Apply house-style conventions to my current task.",
+    "Run a holistic review of this branch against its plan.",
+    "Write a thorough GitHub issue for this problem."
+  ],
+  "author": {
+    "name": "PBD",
+    "email": "pbdeuchler@gmail.com",
+    "url": "https://github.com/pbdeuchler"
+  },
+  "homepage": "https://github.com/pbdeuchler/llm-plugins/tree/master/plugins/house-style",
+  "repository": "https://github.com/pbdeuchler/llm-plugins",
+  "license": "UNLICENSED",
+  "keywords": [
+    "skills",
+    "tdd",
+    "debugging",
+    "collaboration",
+    "best-practices",
+    "workflows",
+    "github",
+    "issues",
+    "code-review"
+  ]
+}
