@@ -97,7 +97,7 @@ Resume a session by running the command again in the same directory. A goal give
 
 ```
 /research-swarm:start
-/research-swarm:start Spend the next round on the cache cells and retire the data-layout island.
+/research-swarm:start Spend the next round on the cache cells and give the data-layout island a new lens.
 ```
 
 ### What you get back
