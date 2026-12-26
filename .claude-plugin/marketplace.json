@@ -69,6 +69,18 @@
       }
     },
     {
+      "name": "research-swarm",
+      "displayName": "Research Swarm",
+      "description": "Island-model agent swarm that exhausts a search space: literature review, lens-assigned ideation, pairwise ranking, portfolio execution, adversarial review, and replication, round after round",
+      "version": "0.1.0",
+      "source": "./plugins/research-swarm",
+      "author": {
+        "name": "PBD",
+        "email": "pbdeuchler@gmail.com",
+        "url": "https://github.com/pbdeuchler"
+      }
+    },
+    {
       "name": "quick-plan",
       "displayName": "Quick Plan",
       "description": "Tightly scoped implementation planning with a panel of specialist engineer subagents",

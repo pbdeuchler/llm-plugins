@@ -1,0 +1,40 @@
+{
+  "name": "research-swarm",
+  "version": "0.1.0",
+  "description": "Island-model agent swarm that exhausts a search space: literature review, lens-assigned ideation, pairwise ranking, portfolio execution, adversarial review, and replication, round after round.",
+  "author": {
+    "name": "PBD",
+    "email": "pbdeuchler@gmail.com",
+    "url": "https://github.com/pbdeuchler"
+  },
+  "homepage": "https://github.com/pbdeuchler/llm-plugins/tree/master/plugins/research-swarm",
+  "repository": "https://github.com/pbdeuchler/llm-plugins",
+  "license": "UNLICENSED",
+  "keywords": [
+    "research",
+    "swarm",
+    "multi-agent",
+    "literature-review",
+    "autoresearch",
+    "exploration"
+  ],
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Research Swarm",
+    "shortDescription": "Agent swarm that exhausts a search space round by round.",
+    "longDescription": "Give it a research question, an optimization target, or an open-ended goal. Islands of agents review the literature, generate deliberately spread-out proposals, rank them by pairwise tournament, execute a portfolio, attack the results, and freeze only what replicates. Pairs with autoresearch or runs standalone.",
+    "developerName": "PBD",
+    "category": "Developer Tools",
+    "capabilities": [
+      "Interactive",
+      "Read"
+    ],
+    "websiteURL": "https://github.com/pbdeuchler/llm-plugins/tree/master/plugins/research-swarm",
+    "defaultPrompt": [
+      "Run a research swarm on this question.",
+      "Swarm the search space for speeding this up, using autoresearch.",
+      "Resume my research swarm."
+    ],
+    "brandColor": "#4D7C0F"
+  }
+}
