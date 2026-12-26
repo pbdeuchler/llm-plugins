@@ -12,6 +12,14 @@ Autonomous single- or multi-objective experiment loop for any measurable target.
 /autoresearch:start [duration-minutes]
 ```
 
+### research-swarm
+
+Island-model agent swarm for exhausting a search space around a research question, an optimization target, or an open-ended goal. Each round, scouts review the literature, ideators generate proposals under deliberately different lenses, a pairwise Elo tournament ranks them, a portfolio (top-rated plus unexplored cells) is executed, adversaries attack every supported result, and only what replicates is frozen. A deterministic stdlib state script (`swarm_state.py`) tracks the proposal lifecycle, coverage, judge calibration, island stagnation, and saturation. Executes proposals through `autoresearch` when paired with it, or through its own general-purpose investigator.
+
+```
+/research-swarm:start [goal]
+```
+
 ### blank-slate-review
 
 Multi-perspective engineering review of any codebase -- or a scoped subset -- from a single command. A scout maps the structure, then a panel of staff engineers reviews sampled files across seven dimensions (correctness, consistency, simplicity, design principles, idiomatic usage, security, test quality) and returns severity-classified findings with holistic remediation prose. For large codebases, files are partitioned by module and reviewed in parallel.
@@ -77,6 +85,7 @@ Add the marketplace and install plugins:
 /plugin install house-style@llm-plugins
 /plugin install one-shot@llm-plugins
 /plugin install quick-plan@llm-plugins
+/plugin install research-swarm@llm-plugins
 /plugin install tooling@llm-plugins
 ```
 
@@ -92,6 +101,7 @@ codex plugin add house-rules@llm-plugins
 codex plugin add house-style@llm-plugins
 codex plugin add one-shot@llm-plugins
 codex plugin add quick-plan@llm-plugins
+codex plugin add research-swarm@llm-plugins
 codex plugin add tooling@llm-plugins
 ```
 
@@ -106,6 +116,7 @@ agy plugin install ./plugins/house-rules
 agy plugin install ./plugins/house-style
 agy plugin install ./plugins/one-shot
 agy plugin install ./plugins/quick-plan
+agy plugin install ./plugins/research-swarm
 agy plugin install ./plugins/tooling
 ```
 

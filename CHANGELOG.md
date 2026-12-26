@@ -1,5 +1,17 @@
 # Changelog
 
+## [research-swarm] 0.1.0
+
+New plugin: an island-model agent swarm that works a search space round by round, standalone or in front of autoresearch.
+
+**New:**
+
+- Command `start` and skill `run-swarm` - the round loop: core literature review, lens-assigned ideation, consolidation, pairwise tournament, portfolio selection, execution, adversarial review, replication, and learning, repeated until the budget runs out or the search space saturates.
+- Agents `scout`, `ideator`, `curator`, `judge`, `investigator`, and `adversary`.
+- `swarm_state.py` - event-sourced stdlib state script: proposal lifecycle, per-island Elo, coverage grid with per-cell elites, judge calibration against executed outcomes, island stagnation, and saturation.
+- Skill `swarm-charter` - executor contract and evidence standards by goal type, so the same loop serves measured optimization, data questions, literature questions, formal claims, diagnosis, and design studies.
+- Skill `autoresearch-adapter` - executes proposals through `autoresearch:experiment-runner` (autoresearch >= 0.4.0), protects swarm state from autoresearch's git resets, re-measures kept commits, and recovers from wins that fail replication.
+
 ## [autoresearch] 0.4.1, [blank-slate-review] 0.1.4, [house-rules] 0.2.1, [house-style] 2.1.1, [one-shot] 0.5.2, [quick-plan] 0.1.4, [tooling] 0.3.2
 
 Add Google Antigravity plugin compatibility and bring Claude Code and Codex manifests and structure up to current specifications.

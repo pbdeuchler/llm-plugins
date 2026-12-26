@@ -24,6 +24,12 @@ This format keeps the model on-rails better than fenced code blocks with plain t
 
 **Do not** write Task invocations as prose like "Use the Task tool with subagent_type X and prompt Y". Use the XML block format.
 
+### Deterministic State Lives in Stdlib Scripts
+
+When a skill needs arithmetic or state that must survive context compaction (`autoresearch_eval.py`, `swarm_state.py`), ship a standard-library Python script under `plugins/<name>/skills/<skill>/scripts/` with a `unittest` file beside it. Skills invoke it with `uv run --no-project "<script>"`. Run its tests with `uv run --no-project python -m unittest <test_module>` from the scripts directory.
+
+`autoresearch_eval.py` runs `git add -A` on a kept experiment and `git reset --hard` plus `git clean -fd` on a discarded one. Any plugin that keeps untracked state inside an autoresearch working tree must exclude it via `.git/info/exclude` first (see `research-swarm:autoresearch-adapter`).
+
 ### Version Updates Require Manifest, Marketplace, and Changelog Sync
 
 When updating a plugin's version, keep all three harness manifests, the marketplaces, and the changelog in sync:
